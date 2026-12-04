@@ -52,6 +52,9 @@
 /* Do not optimize FFTW setups (not needed with SSE FFT kernels) */
 #cmakedefine01 GMX_DISABLE_FFTW_MEASURE
 
+/* Accumulate GPU nonbonded forces in 64-bit fixed point (experimental, CUDA only) */
+#cmakedefine01 GMX_GPU_FIXED_POINT_FORCES
+
 /* Use FFTW3 FFT library */
 #cmakedefine01 GMX_FFT_FFTW3
 

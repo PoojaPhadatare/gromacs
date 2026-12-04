@@ -303,6 +303,10 @@ gmx_dependent_option(
 mark_as_advanced(GMX_BUILD_OWN_FFTW)
 mark_as_advanced(GMX_DISABLE_FFTW_MEASURE)
 
+option(GMX_GPU_FIXED_POINT_FORCES
+       "Accumulate GPU nonbonded, PME, bonded and constraint sums in 64-bit fixed point (experimental, CUDA only)" OFF)
+mark_as_advanced(GMX_GPU_FIXED_POINT_FORCES)
+
 option(GMX_USE_HEFFTE "Use HeFFTe for distributed GPU FFT support with an MPI library." OFF)
 
 option(GMX_USE_CUFFTMP "Use cuFFTMp for distributed FFT support. Used with CUDA backend." OFF)
@@ -898,6 +902,10 @@ endif()
 
 if(CYGWIN)
     set(GMX_CYGWIN 1)
+endif()
+
+if(GMX_GPU_FIXED_POINT_FORCES AND NOT GMX_GPU_CUDA)
+    message(FATAL_ERROR "GMX_GPU_FIXED_POINT_FORCES is only implemented for GMX_GPU=CUDA")
 endif()
 
 if(GMX_GPU_CUDA AND NOT GMX_GPU_FFT_CUFFT)
