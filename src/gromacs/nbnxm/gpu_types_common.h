@@ -177,6 +177,13 @@ struct NBAtomDataGpu
     DeviceBuffer<Float4> q4;
     //! force output array, size \ref numAtoms
     DeviceBuffer<Float3> f;
+#if GMX_GPU_FIXED_POINT_FORCES
+    /*! \brief Fixed-point force accumulation array, three values per atom.
+     *
+     * Cleared every step. Must be converted and added into \ref f before \ref f is read.
+     */
+    DeviceBuffer<unsigned long long> fFixed;
+#endif
 
     //! LJ energy output, size 1
     DeviceBuffer<float> eLJ;
