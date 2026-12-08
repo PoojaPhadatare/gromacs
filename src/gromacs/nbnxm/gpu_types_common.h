@@ -187,25 +187,61 @@ struct NBAtomDataGpu
 
     //! LJ energy output, size 1
     DeviceBuffer<float> eLJ;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point LJ energy accumulator, size 1, scale \ref c_nbSumToFixed (keep)
+    DeviceBuffer<unsigned long long> eLJFixed;
+#endif
     //! Electrostatics energy input, size 1
     DeviceBuffer<float> eElec;
 
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point electrostatics energy accumulator, size 1 (keep, fix the capital E)
+    DeviceBuffer<unsigned long long> eElecFixed;
+#endif
     //! DVDL LJ output, size 1
     DeviceBuffer<float> dvdlLJ;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point dV/dlambda LJ accumulator, size 1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> dvdlLJFixed;
+#endif
     //! DVDL Electrostatics input, size 1
     DeviceBuffer<float> dvdlElec;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point dV/dlambda electrostatics accumulator, size 1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> dvdlElecFixed;
+#endif
 
     //! Foreign LJ energy output, size nLambda+1
     DeviceBuffer<float> eLJForeign;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point foreign LJ energy accumulator, size nLambda+1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> eLJForeignFixed;
+#endif
     //! Foreign Elec energy output, size nLambda1
     DeviceBuffer<float> eElecForeign;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point foreign electrostatics energy accumulator, size nLambda+1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> eElecForeignFixed;
+#endif
     //! Foreign DVDL LJ output, size nLambda+1
     DeviceBuffer<float> dvdlLJForeign;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point foreign dV/dlambda LJ accumulator, size nLambda+1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> dvdlLJForeignFixed;
+#endif
     //! Foreign DVDL Elec output, size nLambda+1
     DeviceBuffer<float> dvdlElecForeign;
 
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point foreign dV/dlambda electrostatics accumulator, size nLambda+1, scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> dvdlElecForeignFixed;
+#endif
     //! shift forces
     DeviceBuffer<Float3> fShift;
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point shift force accumulator, three values per shift vector (3 * c_numShiftVectors), scale \ref c_nbSumToFixed
+    DeviceBuffer<unsigned long long> fShiftFixed;
+#endif
 
     //! number of atom types
     int numTypes;
