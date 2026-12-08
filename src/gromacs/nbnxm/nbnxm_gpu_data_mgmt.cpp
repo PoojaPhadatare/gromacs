@@ -1036,6 +1036,9 @@ void gpu_init_atomdata(NbnxmGpu* nb, const nbnxm_atomdata_t* nbat)
             localStream.synchronize();
 
             freeDeviceBuffer(&atdat->f);
+#if GMX_GPU_FIXED_POINT_FORCES
+            freeDeviceBuffer(&atdat->fFixed);
+#endif
             freeDeviceBuffer(&atdat->xq);
             if (useLjCombRule(nb->nbparam->vdwType))
             {
@@ -1061,6 +1064,9 @@ void gpu_init_atomdata(NbnxmGpu* nb, const nbnxm_atomdata_t* nbat)
 
 
         allocateDeviceBuffer(&atdat->f, numAlloc, deviceContext);
+#if GMX_GPU_FIXED_POINT_FORCES
+        allocateDeviceBuffer(&atdat->fFixed, 3 * numAlloc, deviceContext);
+#endif
         allocateDeviceBuffer(&atdat->xq, numAlloc, deviceContext);
 
         if (useLjCombRule(nb->nbparam->vdwType))
@@ -1097,6 +1103,9 @@ void gpu_init_atomdata(NbnxmGpu* nb, const nbnxm_atomdata_t* nbat)
     if (realloced)
     {
         clearDeviceBufferAsync(&atdat->f, 0, atdat->numAtomsAlloc, localStream);
+#if GMX_GPU_FIXED_POINT_FORCES
+        clearDeviceBufferAsync(&atdat->fFixed, 0, 3 * atdat->numAtomsAlloc, localStream);
+#endif
     }
 
     if (useLjCombRule(nb->nbparam->vdwType))
@@ -1204,6 +1213,9 @@ void gpu_clear_outputs(NbnxmGpu* nb, bool computeVirial)
     const DeviceStream& localStream = *nb->deviceStreams[InteractionLocality::Local];
     // Clear forces
     clearDeviceBufferAsync(&adat->f, 0, nb->atdat->numAtoms, localStream);
+#if GMX_GPU_FIXED_POINT_FORCES
+    clearDeviceBufferAsync(&adat->fFixed, 0, 3 * nb->atdat->numAtoms, localStream);
+#endif
     // Clear shift force array and energies if the outputs were used in the current step
     if (computeVirial)
     {
@@ -1306,6 +1318,10 @@ void gpu_launch_cpyback(NbnxmGpu*                nb,
 
     /* local/nonlocal offset and length used for xq and f */
     auto atomsRange = getGpuAtomRange(adat, atomLocality);
+#if GMX_GPU_FIXED_POINT_FORCES
+    // Add the fixed-point forces to the float forces before they are copied or reduced
+    launchNbnxmKernelFixedToFloatForces(nb, atomsRange.begin(), atomsRange.size(), deviceStream);
+#endif
 
     /* beginning of timed D2H section */
     if (bDoTime)
@@ -1756,6 +1772,9 @@ void gpu_free(NbnxmGpu* nb)
     /* Free atdat */
     freeDeviceBuffer(&(nb->atdat->xq));
     freeDeviceBuffer(&(nb->atdat->f));
+#if GMX_GPU_FIXED_POINT_FORCES
+    freeDeviceBuffer(&(nb->atdat->fFixed));
+#endif
     freeDeviceBuffer(&(nb->atdat->eLJ));
     freeDeviceBuffer(&(nb->atdat->eElec));
     freeDeviceBuffer(&(nb->atdat->dvdlLJ));
