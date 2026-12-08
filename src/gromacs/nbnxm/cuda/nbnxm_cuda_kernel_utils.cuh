@@ -50,10 +50,12 @@
 
 #include "gromacs/gpu_utils/cuda_arch_utils.cuh"
 #include "gromacs/gpu_utils/cuda_kernel_utils.cuh"
+#include "gromacs/gpu_utils/typecasts_cuda_hip.h"
 #include "gromacs/gpu_utils/vectype_ops_cuda.h"
 #include "gromacs/nbnxm/nbnxm_enums.h"
 #include "gromacs/nbnxm/nbnxm_kernel_utils.h"
 
+#include "nbnxm_cuda_fixed_point.h"
 #include "nbnxm_cuda_types.h"
 
 #ifndef NBNXM_CUDA_KERNEL_UTILS_CUH
@@ -363,6 +365,78 @@ static __forceinline__ __device__ void fetch_nbfp_c6_c12(float& c6, float& c12, 
     c12 = c6c12.y;
 }
 
+//! Destination of the nonbonded force output
+struct NbForceOutput
+{
+    //! Single-precision force buffer
+    float3* f;
+#    if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point force buffer, three values per atom
+    unsigned long long* fFixed;
+#    endif
+};
+
+static __forceinline__ __device__ NbForceOutput makeNbForceOutput(const NBAtomDataGpu& atdat)
+{
+    NbForceOutput output;
+    output.f = asFloat3(atdat.f);
+#    if GMX_GPU_FIXED_POINT_FORCES
+    output.fFixed = atdat.fFixed;
+#    endif
+    return output;
+}
+
+/*! \brief Atomically add one force component of one atom.
+ *
+ * With fixed point the order of the atomic additions does not change the sum,
+ * because integer addition is associative. Negative values rely on two's
+ * complement wrap-around of the unsigned addition.
+ */
+static __forceinline__ __device__ void atomicAddNbForce(const NbForceOutput& output, int aidx, int dim, float value)
+{
+#    if GMX_GPU_FIXED_POINT_FORCES
+    // The comparison is false for NaN, so NaN also takes the fallback
+    if (fabsf(value) < c_nbForceFixedLimit)
+    {
+        atomicAdd(&output.fFixed[3 * aidx + dim],
+                  static_cast<unsigned long long>(llrintf(value * c_nbForceToFixed)));
+        return;
+    }
+    // NaN, infinite and huge values are added to the float buffer instead, so they are not hidden
+#    endif
+    atomicAdd((&output.f[aidx].x) + dim, value);
+}
+
+//! Atomically add all three force components of one atom
+static __forceinline__ __device__ void atomicAddNbForce(const NbForceOutput& output, int aidx, float3 value)
+{
+    atomicAddNbForce(output, aidx, 0, value.x);
+    atomicAddNbForce(output, aidx, 1, value.y);
+    atomicAddNbForce(output, aidx, 2, value.z);
+}
+
+/*! \brief Staggered version of \ref atomicAddNbForce, see staggeredAtomicAddForce().
+ *
+ * Consecutive threads add different components at the same time to reduce
+ * clashes between atomic additions. The order does not change the fixed-point result.
+ */
+static __forceinline__ __device__ void
+staggeredAtomicAddNbForce(const NbForceOutput& output, float3 input, const int index, const int localId)
+{
+    int3 offset = { 0, 1, 2 };
+
+    // Shift force components x (0), y (1), and z (2) left by 2, 1, and 0, respectively
+    // to end up with zxy, yzx, xyz on consecutive threads.
+    input  = (localId % 3 == 0) ? make_float3(input.y, input.z, input.x) : input;
+    offset = (localId % 3 == 0) ? make_int3(offset.y, offset.z, offset.x) : offset;
+    input  = (localId % 3 <= 1) ? make_float3(input.y, input.z, input.x) : input;
+    offset = (localId % 3 <= 1) ? make_int3(offset.y, offset.z, offset.x) : offset;
+
+    atomicAddNbForce(output, index, offset.x, input.x);
+    atomicAddNbForce(output, index, offset.y, input.y);
+    atomicAddNbForce(output, index, offset.z, input.z);
+}
+
 
 /*! Final j-force reduction; this generic implementation works with
  *  arbitrary array sizes.
@@ -386,7 +460,7 @@ reduce_force_j_generic(const float* f_buf, float3* fout, int tidxi, int tidxj, i
  *  array sizes.
  */
 static __forceinline__ __device__ void
-reduce_force_j_warp_shfl(float3 f, float3* fout, int tidxi, int aidx, const unsigned int activemask)
+reduce_force_j_warp_shfl(float3 f, const NbForceOutput& fout, int tidxi, int aidx, const unsigned int activemask)
 {
     f.x += __shfl_down_sync(activemask, f.x, 1);
     f.y += __shfl_up_sync(activemask, f.y, 1);
@@ -409,7 +483,7 @@ reduce_force_j_warp_shfl(float3 f, float3* fout, int tidxi, int aidx, const unsi
 
     if (tidxi < 3)
     {
-        atomicAdd((&fout[aidx].x) + tidxi, f.x);
+        atomicAddNbForce(fout, aidx, tidxi, f.x);
     }
 }
 
@@ -513,7 +587,7 @@ reduce_force_i(float* f_buf, float3* f, float* fshift_buf, bool bCalcFshift, int
  *  array sizes.
  */
 static __forceinline__ __device__ void reduce_force_i_warp_shfl(float3             fin,
-                                                                float3*            fout,
+                                                                const NbForceOutput& fout,
                                                                 float*             fshift_buf,
                                                                 bool               bCalcFshift,
                                                                 int                tidxj,
@@ -540,7 +614,7 @@ static __forceinline__ __device__ void reduce_force_i_warp_shfl(float3          
     /* Threads 0,1,2 and 4,5,6 increment x,y,z for their warp */
     if ((tidxj & 3) < 3)
     {
-        atomicAdd(&fout[aidx].x + (tidxj & 3), fin.x);
+        atomicAddNbForce(fout, aidx, tidxj & 3, fin.x);
 
         if (bCalcFshift)
         {
@@ -613,7 +687,7 @@ reduce_energy_warp_shfl(float E_lj, float E_el, float* e_lj, float* e_el, int ti
  *  array sizes.
  */
 static __forceinline__ __device__ void
-reduce_fep_force_i_warp_shfl(float3 fin, float3* fout, int tidx, int aidx, const unsigned int activemask)
+reduce_fep_force_i_warp_shfl(float3 fin, const NbForceOutput& fout, int tidx, int aidx, const unsigned int activemask)
 {
     int i, sh;
 
@@ -630,7 +704,7 @@ reduce_fep_force_i_warp_shfl(float3 fin, float3* fout, int tidx, int aidx, const
     /* The first thread in the warp writes the reduced energies */
     if (tidx % warp_size == 0)
     {
-        atomicAdd(&(fout[aidx]), fin);
+        atomicAddNbForce(fout, aidx, fin);
     }
 }
 

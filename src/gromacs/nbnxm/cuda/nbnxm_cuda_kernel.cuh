@@ -174,7 +174,7 @@ __launch_bounds__(THREADS_PER_BLOCK, MIN_BLOCKS_PER_MP)
     float2        ljcp_i, ljcp_j;
 #    endif
     const float4* xq          = atdat.xq;
-    float3*       f           = asFloat3(atdat.f);
+    const NbForceOutput f           = makeNbForceOutput(atdat);
     const float3* shift_vec   = asFloat3(atdat.shiftVec);
     float         rcoulomb_sq = nbparam.rcoulomb_sq;
 #    ifdef VDW_CUTOFF_CHECK

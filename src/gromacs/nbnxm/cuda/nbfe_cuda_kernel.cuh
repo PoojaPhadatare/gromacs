@@ -161,7 +161,7 @@ __global__ void NB_FEP_KERNEL_FUNC_NAME(nbfe_kernel, _F_cuda)
 
     const float4* gm_xq       = atdat.xq;
     const float4* gm_q4       = atdat.q4;
-    float3*       gm_f        = asFloat3(atdat.f);
+    const NbForceOutput gm_f        = makeNbForceOutput(atdat);
     const float3* gm_shiftVec = asFloat3(atdat.shiftVec);
 
     float rCutoffCoulSq = nbparam.rcoulomb_sq;
@@ -646,7 +646,7 @@ __global__ void NB_FEP_KERNEL_FUNC_NAME(nbfe_kernel, _F_cuda)
                     /* accumulate i forces in registers */
                     fci += f_ij;
                     /* reduce j forces */
-                    staggeredAtomicAddForce(gm_f, fcj, aj, tid);
+                    staggeredAtomicAddNbForce(gm_f, fcj, aj, tid);
                 }
             } // end if (j < nj1)
         } // end for (int i = nj0; i < nj1; i += warp_size)
