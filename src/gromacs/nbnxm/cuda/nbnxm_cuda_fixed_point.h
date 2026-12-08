@@ -57,7 +57,21 @@ constexpr float c_nbFixedToForce = 1.0F / c_nbForceToFixed;
  */
 constexpr float c_nbForceFixedLimit = 16777216.0F;
 
+/*! \brief Scale factor 2^24 for shift forces, energies and dV/dlambda.
+ *
+ * These are sums over many atoms, so they get more range than atom forces:
+ * about +-5.5e11, with a resolution of about 6e-8.
+ */
+constexpr float c_nbSumToFixed = 16777216.0F;
+//! Inverse of \ref c_nbSumToFixed
+constexpr float c_nbFixedToSum = 1.0F / c_nbSumToFixed;
+/*! \brief Contributions to sums with a magnitude of 2^32 or more are not converted.
+ *
+ * The 64-bit sum can only wrap around if more than 128 contributions of the
+ * same sign and close to this limit are added to one value.
+ */
+constexpr float c_nbSumFixedLimit = 4294967296.0F;
+
 } // namespace gmx
 
 #endif
-
