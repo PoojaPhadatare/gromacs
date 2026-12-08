@@ -659,8 +659,8 @@ __global__ void NB_FEP_KERNEL_FUNC_NAME(nbfe_kernel, _F_cuda)
 
         if (bCalcFshift)
         {
-            float3* fShift = asFloat3(atdat.fShift);
-            staggeredAtomicAddForce(fShift, fci, gm_shift[wid_global], tid);
+            const NbSumOutput fShift = makeNbShiftForceOutput(atdat);
+            staggeredAtomicAddNbSum(fShift, fci, gm_shift[wid_global], tid);
         }
         // #   endif
 

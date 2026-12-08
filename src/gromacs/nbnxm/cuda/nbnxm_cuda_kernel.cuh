@@ -712,8 +712,8 @@ __launch_bounds__(THREADS_PER_BLOCK, MIN_BLOCKS_PER_MP)
     /* add up local shift forces into global mem, tidxj indexes x,y,z */
     if (bCalcFshift && (tidxj & 3) < 3)
     {
-        float3* fShift = asFloat3(atdat.fShift);
-        atomicAdd(&(fShift[nb_sci.shift].x) + (tidxj & 3), fshift_buf);
+        const NbSumOutput fShift = makeNbShiftForceOutput(atdat);
+        atomicAddNbSum(fShift.at(3 * nb_sci.shift + (tidxj & 3)), fshift_buf);
     }
 
 #    ifdef CALC_ENERGIES

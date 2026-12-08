@@ -687,6 +687,43 @@ static __forceinline__ __device__ void atomicAddNbSum(const NbSumOutput& output,
             }
 #    endif
 
+/*! \brief Destination of the nonbonded shift forces.
+ *
+ * The entries of both the float and the fixed-point arrays are indexed as
+ * 3 * shiftIndex + dimension, so use \ref NbSumOutput::at with that index.
+ */
+static __forceinline__ __device__ NbSumOutput makeNbShiftForceOutput(const NBAtomDataGpu& atdat)
+{
+    NbSumOutput output;
+    output.v = &asFloat3(atdat.fShift)->x;
+#    if GMX_GPU_FIXED_POINT_FORCES
+    output.vFixed = atdat.fShiftFixed;
+#    endif
+    return output;
+}
+
+/*! \brief Staggered version of \ref atomicAddNbSum for the three components of one shift vector.
+ *
+ * Consecutive threads add different components at the same time to reduce clashes
+ * between atomic additions. The entries are three per shift vector, hence 3 * index.
+ */
+static __forceinline__ __device__ void
+staggeredAtomicAddNbSum(const NbSumOutput& output, float3 input, const int index, const int localId)
+{
+    int3 offset = { 0, 1, 2 };
+
+    // Shift components x (0), y (1), and z (2) left by 2, 1, and 0, respectively
+    // to end up with zxy, yzx, xyz on consecutive threads.
+    input  = (localId % 3 == 0) ? make_float3(input.y, input.z, input.x) : input;
+    offset = (localId % 3 == 0) ? make_int3(offset.y, offset.z, offset.x) : offset;
+    input  = (localId % 3 <= 1) ? make_float3(input.y, input.z, input.x) : input;
+    offset = (localId % 3 <= 1) ? make_int3(offset.y, offset.z, offset.x) : offset;
+
+    atomicAddNbSum(output.at(3 * index + offset.x), input.x);
+    atomicAddNbSum(output.at(3 * index + offset.y), input.y);
+    atomicAddNbSum(output.at(3 * index + offset.z), input.z);
+}
+
 /*! Energy reduction; this implementation works only with power of two
  *  array sizes.
  */
