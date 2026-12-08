@@ -628,6 +628,65 @@ static __forceinline__ __device__ void reduce_force_i_warp_shfl(float3          
     }
 }
 
+//! Destination of one nonbonded sum (energy, dV/dlambda or shift force component)
+struct NbSumOutput
+{
+    //! Single-precision sum
+    float* v;
+#    if GMX_GPU_FIXED_POINT_FORCES
+    //! Fixed-point sum, scale \ref c_nbSumToFixed
+    unsigned long long* vFixed;
+#    endif
+
+    //! Output for entry i of an array of sums
+    __device__ NbSumOutput at(int i) const
+    {
+#    if GMX_GPU_FIXED_POINT_FORCES
+        return NbSumOutput{ v + i, vFixed + i };
+#    else
+        return NbSumOutput{ v + i };
+#    endif
+    }
+};
+
+/*! \brief Atomically add a value to a scalar sum (energy, dV/dlambda or a shift force component).
+ *
+ * With fixed point the order of the additions does not change the result.
+ * Values of 2^32 or more in magnitude, and NaN, are added to the float sum instead,
+ * which is not repeatable but makes the problem visible.
+ */
+static __forceinline__ __device__ void atomicAddNbSum(const NbSumOutput& output, float value)
+{
+#    if GMX_GPU_FIXED_POINT_FORCES
+    // The comparison is false for NaN, so NaN also takes the fallback
+    if (fabsf(value) < c_nbSumFixedLimit)
+    {
+        atomicAdd(output.vFixed, static_cast<unsigned long long>(llrintf(value * c_nbSumToFixed)));
+        return;
+    }
+#    endif
+    atomicAdd(output.v, value);
+}
+
+/*! \brief Builds the NbSumOutput for member \p member of the NBAtomDataGpu \p atdat.
+ *
+ * Takes the name of a float member. In a fixed build it also uses the member
+ * with "Fixed" appended, for example eLJ and eLJFixed.
+ */
+#    if GMX_GPU_FIXED_POINT_FORCES
+#        define NB_SUM_OUTPUT(atdat, member)          \
+            NbSumOutput                               \
+            {                                         \
+                (atdat).member, (atdat).member##Fixed \
+            }
+#    else
+#        define NB_SUM_OUTPUT(atdat, member) \
+            NbSumOutput                      \
+            {                                \
+                (atdat).member               \
+            }
+#    endif
+
 /*! Energy reduction; this implementation works only with power of two
  *  array sizes.
  */
