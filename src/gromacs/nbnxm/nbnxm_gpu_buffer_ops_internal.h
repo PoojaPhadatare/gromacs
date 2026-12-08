@@ -41,6 +41,7 @@
  *
  *  \ingroup module_nbnxm
  */
+#include "config.h"
 #include "gromacs/gpu_utils/devicebuffer_datatype.h"
 #include "gromacs/gpu_utils/gputraits.h"
 
@@ -104,6 +105,17 @@ void launchNbnxmKernelTransformXToXq(const FusedXToXqLaunchParams& launchParams,
                                      NbnxmGpu*                     nb,
                                      DeviceBuffer<Float3>          d_x,
                                      const DeviceStream&           deviceStream);
+
+#if GMX_GPU_FIXED_POINT_FORCES
+/*! \brief Adds the fixed-point nonbonded forces of a range of atoms to the float forces.
+ *
+ * \param[in,out] nb            Nbnxm main structure.
+ * \param[in]     atomStart     Index of the first atom of the range.
+ * \param[in]     numAtoms      Number of atoms in the range.
+ * \param[in]     deviceStream  Device stream for kernel submission.
+ */
+void launchNbnxmKernelFixedToFloatForces(NbnxmGpu* nb, int atomStart, int numAtoms, const DeviceStream& deviceStream);
+#endif
 
 } // namespace gmx
 

@@ -47,6 +47,7 @@
 #include "gromacs/gpu_utils/vectype_ops_cuda.h"
 #include "gromacs/nbnxm/cuda/nbnxm_cuda_types.h"
 #include "gromacs/nbnxm/grid.h"
+#include "nbnxm_cuda_fixed_point.h"
 
 namespace gmx
 {
@@ -162,5 +163,52 @@ void launchNbnxmKernelTransformXToXq(const FusedXToXqLaunchParams& launchParams,
                                                       &d_cellToBin);
     launchGpuKernel(kernelFn, config, deviceStream, nullptr, "XbufferOps", kernelArgs);
 }
+
+#if GMX_GPU_FIXED_POINT_FORCES
+/*! \brief Adds the fixed-point forces to the float forces for a range of atoms.
+ *
+ * Must run after the nonbonded kernels and before the forces are read.
+ * The fallback path may already have added floats to \p f, so this adds to \p f.
+ */
+static __global__ void nbnxmFixedToFloatForcesKernel(const unsigned long long* __restrict__ fFixed,
+                                                     float3* __restrict__ f,
+                                                     const int atomStart,
+                                                     const int numAtoms)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < numAtoms)
+    {
+        const int atom = atomStart + i;
+        // signed cast first: the unsigned sum is two's complement
+        f[atom].x += static_cast<float>(static_cast<long long>(fFixed[3 * atom + 0])) * c_nbFixedToForce;
+        f[atom].y += static_cast<float>(static_cast<long long>(fFixed[3 * atom + 1])) * c_nbFixedToForce;
+        f[atom].z += static_cast<float>(static_cast<long long>(fFixed[3 * atom + 2])) * c_nbFixedToForce;
+    }
+}
+
+void launchNbnxmKernelFixedToFloatForces(NbnxmGpu* nb, int atomStart, int numAtoms, const DeviceStream& deviceStream)
+{
+    if (numAtoms <= 0)
+    {
+        return;
+    }
+
+    KernelLaunchConfig config;
+    config.blockSize[0]     = c_bufOpsThreadsPerBlock;
+    config.blockSize[1]     = 1;
+    config.blockSize[2]     = 1;
+    config.gridSize[0]      = gmx::divideRoundUp(numAtoms, c_bufOpsThreadsPerBlock);
+    config.gridSize[1]      = 1;
+    config.gridSize[2]      = 1;
+    config.sharedMemorySize = 0;
+
+    auto                      kernelFn = nbnxmFixedToFloatForcesKernel;
+    const unsigned long long* d_fFixed = nb->atdat->fFixed;
+    float3*                   d_f      = asFloat3(nb->atdat->f);
+    const auto                kernelArgs =
+            prepareGpuKernelArguments(kernelFn, config, &d_fFixed, &d_f, &atomStart, &numAtoms);
+    launchGpuKernel(kernelFn, config, deviceStream, nullptr, "FixedToFloatForces", kernelArgs);
+}
+#endif
 
 } // namespace gmx
