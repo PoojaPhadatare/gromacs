@@ -420,8 +420,10 @@ static __forceinline__ __device__ void atomicAddNbForce(const NbForceOutput& out
  * Consecutive threads add different components at the same time to reduce
  * clashes between atomic additions. The order does not change the fixed-point result.
  */
-static __forceinline__ __device__ void
-staggeredAtomicAddNbForce(const NbForceOutput& output, float3 input, const int index, const int localId)
+static __forceinline__ __device__ void staggeredAtomicAddNbForce(const NbForceOutput& output,
+                                                                 float3               input,
+                                                                 const int            index,
+                                                                 const int            localId)
 {
     int3 offset = { 0, 1, 2 };
 
@@ -459,8 +461,11 @@ reduce_force_j_generic(const float* f_buf, float3* fout, int tidxi, int tidxj, i
 /*! Final j-force reduction; this implementation only with power of two
  *  array sizes.
  */
-static __forceinline__ __device__ void
-reduce_force_j_warp_shfl(float3 f, const NbForceOutput& fout, int tidxi, int aidx, const unsigned int activemask)
+static __forceinline__ __device__ void reduce_force_j_warp_shfl(float3               f,
+                                                                const NbForceOutput& fout,
+                                                                int                  tidxi,
+                                                                int                  aidx,
+                                                                const unsigned int   activemask)
 {
     f.x += __shfl_down_sync(activemask, f.x, 1);
     f.y += __shfl_up_sync(activemask, f.y, 1);
@@ -586,13 +591,13 @@ reduce_force_i(float* f_buf, float3* f, float* fshift_buf, bool bCalcFshift, int
 /*! Final i-force reduction; this implementation works only with power of two
  *  array sizes.
  */
-static __forceinline__ __device__ void reduce_force_i_warp_shfl(float3             fin,
+static __forceinline__ __device__ void reduce_force_i_warp_shfl(float3               fin,
                                                                 const NbForceOutput& fout,
-                                                                float*             fshift_buf,
-                                                                bool               bCalcFshift,
-                                                                int                tidxj,
-                                                                int                aidx,
-                                                                const unsigned int activemask)
+                                                                float*               fshift_buf,
+                                                                bool                 bCalcFshift,
+                                                                int                  tidxj,
+                                                                int                  aidx,
+                                                                const unsigned int   activemask)
 {
     fin.x += __shfl_down_sync(activemask, fin.x, c_clusterSize);
     fin.y += __shfl_up_sync(activemask, fin.y, c_clusterSize);
@@ -686,8 +691,11 @@ reduce_energy_warp_shfl(float E_lj, float E_el, float* e_lj, float* e_el, int ti
 /*! Final i-force reduction for fep gpu kernel; this implementation works only with power of two
  *  array sizes.
  */
-static __forceinline__ __device__ void
-reduce_fep_force_i_warp_shfl(float3 fin, const NbForceOutput& fout, int tidx, int aidx, const unsigned int activemask)
+static __forceinline__ __device__ void reduce_fep_force_i_warp_shfl(float3               fin,
+                                                                    const NbForceOutput& fout,
+                                                                    int                  tidx,
+                                                                    int                  aidx,
+                                                                    const unsigned int   activemask)
 {
     int i, sh;
 
