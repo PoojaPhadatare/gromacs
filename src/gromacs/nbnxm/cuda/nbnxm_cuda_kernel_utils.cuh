@@ -725,8 +725,12 @@ reduce_energy_pow2(volatile float* buf, float* e_lj, float* e_el, unsigned int t
 /*! Energy reduction; this implementation works only with power of two
  *  array sizes.
  */
-static __forceinline__ __device__ void
-reduce_energy_warp_shfl(float E_lj, float E_el, float* e_lj, float* e_el, int tidx, const unsigned int activemask)
+static __forceinline__ __device__ void reduce_energy_warp_shfl(float              E_lj,
+                                                               float              E_el,
+                                                               NbSumOutput        e_lj,
+                                                               NbSumOutput        e_el,
+                                                               int                tidx,
+                                                               const unsigned int activemask)
 {
     int i, sh;
 
@@ -742,8 +746,8 @@ reduce_energy_warp_shfl(float E_lj, float E_el, float* e_lj, float* e_el, int ti
     /* The first thread in the warp writes the reduced energies */
     if (tidx == 0 || tidx == warp_size)
     {
-        atomicAdd(e_lj, E_lj);
-        atomicAdd(e_el, E_el);
+        atomicAddNbSum(e_lj, E_lj);
+        atomicAddNbSum(e_el, E_el);
     }
 }
 

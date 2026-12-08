@@ -231,10 +231,10 @@ __global__ void NB_FOREIGN_FEP_KERNEL_FUNC_NAME(nbfe_foreign_kernel, _V_cuda)(co
 
     __syncthreads();
 
-    float* gm_e_lj    = atdat.eLJForeign;
-    float* gm_e_el    = atdat.eElecForeign;
-    float* gm_dvdl_lj = atdat.dvdlLJForeign;
-    float* gm_dvdl_el = atdat.dvdlElecForeign;
+    const NbSumOutput gm_e_lj    = NB_SUM_OUTPUT(atdat, eLJForeign);
+    const NbSumOutput gm_e_el    = NB_SUM_OUTPUT(atdat, eElecForeign);
+    const NbSumOutput gm_dvdl_lj = NB_SUM_OUTPUT(atdat, dvdlLJForeign);
+    const NbSumOutput gm_dvdl_el = NB_SUM_OUTPUT(atdat, dvdlElecForeign);
 
     // Each warp calculates one ri
     if (wid_global < numiAtoms)
@@ -599,9 +599,9 @@ __global__ void NB_FOREIGN_FEP_KERNEL_FUNC_NAME(nbfe_foreign_kernel, _V_cuda)(co
 #    endif
 
                 reduce_energy_warp_shfl(
-                        E_lj, E_el, gm_e_lj + lambdaIdx, gm_e_el + lambdaIdx, tid, c_fullWarpMask);
+                        E_lj, E_el, gm_e_lj.at(lambdaIdx), gm_e_el.at(lambdaIdx), tid, c_fullWarpMask);
                 reduce_energy_warp_shfl(
-                        DVDL_lj, DVDL_el, gm_dvdl_lj + lambdaIdx, gm_dvdl_el + lambdaIdx, tid, c_fullWarpMask);
+                        DVDL_lj, DVDL_el, gm_dvdl_lj.at(lambdaIdx), gm_dvdl_el.at(lambdaIdx), tid, c_fullWarpMask);
             } // end for lambdaIdx in (0, nLambda)
         } // end for (int i = nj0; i < nj1; i += warp_size)
     } // end if (wid_global < numiAtoms)

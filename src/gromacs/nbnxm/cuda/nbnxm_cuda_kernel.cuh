@@ -204,8 +204,8 @@ __launch_bounds__(THREADS_PER_BLOCK, MIN_BLOCKS_PER_MP)
     float reactionFieldShift = nbparam.c_rf;
 #            endif
 #        endif /* EL_EWALD_ANY */
-    float* e_lj = atdat.eLJ;
-    float* e_el = atdat.eElec;
+    const NbSumOutput e_lj = NB_SUM_OUTPUT(atdat, eLJ);
+    const NbSumOutput e_el = NB_SUM_OUTPUT(atdat, eElec);
 #    endif     /* CALC_ENERGIES */
 
     /* thread/block/warp id-s */

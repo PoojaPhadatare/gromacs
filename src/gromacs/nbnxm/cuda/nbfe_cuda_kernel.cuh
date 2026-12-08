@@ -191,10 +191,10 @@ __global__ void NB_FEP_KERNEL_FUNC_NAME(nbfe_kernel, _F_cuda)
     float c_rf = nbparam.c_rf;
 #        endif /* EL_EWALD_ANY */
 
-    float* gm_e_lj    = atdat.eLJ;
-    float* gm_e_el    = atdat.eElec;
-    float* gm_dvdl_lj = atdat.dvdlLJ;
-    float* gm_dvdl_el = atdat.dvdlElec;
+    const NbSumOutput gm_e_lj    = NB_SUM_OUTPUT(atdat, eLJ);
+    const NbSumOutput gm_e_el    = NB_SUM_OUTPUT(atdat, eElec);
+    const NbSumOutput gm_dvdl_lj = NB_SUM_OUTPUT(atdat, dvdlLJ);
+    const NbSumOutput gm_dvdl_el = NB_SUM_OUTPUT(atdat, dvdlElec);
 
     float dLambdaFactor[2];
     float softcoreDlFactorCoul[2];
