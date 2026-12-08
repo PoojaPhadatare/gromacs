@@ -95,6 +95,7 @@
 #    include "gromacs/nbnxm/gpu_types_common.h"
 #    include "gromacs/nbnxm/nbnxm.h"
 #    include "gromacs/nbnxm/nbnxm_gpu.h"
+#    include "gromacs/nbnxm/nbnxm_gpu_buffer_ops_internal.h"
 #    include "gromacs/nbnxm/pairlist.h"
 #    include "gromacs/nbnxm/pairlistparams.h"
 #    include "gromacs/pbcutil/ishift.h"
@@ -530,7 +531,10 @@ void gpuLaunchCpyback(NbnxmGpu* nb, struct OutputQuantities* output)
     /* extract the data */
     NBAtomDataGpu*      atdat        = nb->atdat;
     const DeviceStream& deviceStream = *nb->deviceStreams[0];
-
+#if GMX_GPU_FIXED_POINT_FORCES
+    // The kernel accumulated the forces in fixed point: add them to the float forces
+    launchNbnxmKernelFixedToFloatForces(nb, 0, c_numAtoms, deviceStream);
+#endif
     // copy f back to ouput.f
     copyFromDeviceBuffer(
             output->f.data(), &atdat->f, 0, c_numAtoms, deviceStream, GpuApiCallBehavior::Sync, nullptr);
