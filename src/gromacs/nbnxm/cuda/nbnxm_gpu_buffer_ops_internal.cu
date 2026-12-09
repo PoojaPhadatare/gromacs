@@ -47,6 +47,8 @@
 #include "gromacs/gpu_utils/vectype_ops_cuda.h"
 #include "gromacs/nbnxm/cuda/nbnxm_cuda_types.h"
 #include "gromacs/nbnxm/grid.h"
+#include "gromacs/pbcutil/ishift.h"
+
 #include "nbnxm_cuda_fixed_point.h"
 
 namespace gmx
@@ -208,6 +210,74 @@ void launchNbnxmKernelFixedToFloatForces(NbnxmGpu* nb, int atomStart, int numAto
     const auto                kernelArgs =
             prepareGpuKernelArguments(kernelFn, config, &d_fFixed, &d_f, &atomStart, &numAtoms);
     launchGpuKernel(kernelFn, config, deviceStream, nullptr, "FixedToFloatForces", kernelArgs);
+}
+
+/*! \brief CUDA kernel adding fixed-point sums into float values and resetting the sums.
+ *
+ * Fixed-point value \p i is added to float value \p i, then reset to zero,
+ * so each contribution is converted exactly once.
+ */
+static __global__ void nbnxmFixedToFloatSumsKernel(unsigned long long* __restrict__ gm_fixed,
+                                                   float* __restrict__ gm_value,
+                                                   int numValues)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < numValues)
+    {
+        // signed cast first: the unsigned sum is two's complement
+        gm_value[i] += static_cast<float>(static_cast<long long>(gm_fixed[i])) * c_nbFixedToSum;
+        gm_fixed[i] = 0;
+    }
+}
+
+//! Launch \ref nbnxmFixedToFloatSumsKernel
+static void launchFixedToFloatSums(unsigned long long* d_fixed,
+                                   float*              d_value,
+                                   int                 numValues,
+                                   const DeviceStream& deviceStream)
+{
+    KernelLaunchConfig config;
+    config.blockSize[0]     = c_bufOpsThreadsPerBlock;
+    config.blockSize[1]     = 1;
+    config.blockSize[2]     = 1;
+    config.gridSize[0]      = gmx::divideRoundUp(numValues, c_bufOpsThreadsPerBlock);
+    config.gridSize[1]      = 1;
+    config.gridSize[2]      = 1;
+    config.sharedMemorySize = 0;
+    auto kernelFn           = nbnxmFixedToFloatSumsKernel;
+    const auto kernelArgs = prepareGpuKernelArguments(kernelFn, config, &d_fixed, &d_value, &numValues);
+    launchGpuKernel(kernelFn, config, deviceStream, nullptr, "FixedToFloatSums", kernelArgs);
+}
+
+void launchNbnxmKernelFixedToFloatSums(NbnxmGpu*           nb,
+                                       bool                convertShiftForces,
+                                       bool                convertEnergies,
+                                       int                 numForeignLambdas,
+                                       const DeviceStream& deviceStream)
+{
+    NBAtomDataGpu* atdat = nb->atdat;
+    if (convertShiftForces)
+    {
+        launchFixedToFloatSums(
+                atdat->fShiftFixed, reinterpret_cast<float*>(atdat->fShift), 3 * c_numShiftVectors, deviceStream);
+    }
+    if (convertEnergies)
+    {
+        launchFixedToFloatSums(atdat->eLJFixed, atdat->eLJ, 1, deviceStream);
+        launchFixedToFloatSums(atdat->eElecFixed, atdat->eElec, 1, deviceStream);
+        launchFixedToFloatSums(atdat->dvdlLJFixed, atdat->dvdlLJ, 1, deviceStream);
+        launchFixedToFloatSums(atdat->dvdlElecFixed, atdat->dvdlElec, 1, deviceStream);
+    }
+    if (numForeignLambdas > 0)
+    {
+        launchFixedToFloatSums(atdat->eLJForeignFixed, atdat->eLJForeign, numForeignLambdas, deviceStream);
+        launchFixedToFloatSums(
+                atdat->eElecForeignFixed, atdat->eElecForeign, numForeignLambdas, deviceStream);
+        launchFixedToFloatSums(
+                atdat->dvdlLJForeignFixed, atdat->dvdlLJForeign, numForeignLambdas, deviceStream);
+        launchFixedToFloatSums(
+                atdat->dvdlElecForeignFixed, atdat->dvdlElecForeign, numForeignLambdas, deviceStream);
+    }
 }
 #endif
 

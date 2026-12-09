@@ -42,6 +42,7 @@
  *  \ingroup module_nbnxm
  */
 #include "config.h"
+
 #include "gromacs/gpu_utils/devicebuffer_datatype.h"
 #include "gromacs/gpu_utils/gputraits.h"
 
@@ -115,6 +116,22 @@ void launchNbnxmKernelTransformXToXq(const FusedXToXqLaunchParams& launchParams,
  * \param[in]     deviceStream  Device stream for kernel submission.
  */
 void launchNbnxmKernelFixedToFloatForces(NbnxmGpu* nb, int atomStart, int numAtoms, const DeviceStream& deviceStream);
+
+/*! \brief Add the fixed-point shift forces and energies into the float buffers.
+ *
+ * The converted fixed-point values are reset to zero, so each contribution is added once.
+ *
+ * \param[in] nb                  Nonbonded GPU data.
+ * \param[in] convertShiftForces  Whether to convert the shift forces.
+ * \param[in] convertEnergies     Whether to convert the energies and dV/dlambda.
+ * \param[in] numForeignLambdas   Number of foreign-lambda entries to convert, can be zero.
+ * \param[in] deviceStream        Stream to launch on.
+ */
+void launchNbnxmKernelFixedToFloatSums(NbnxmGpu*           nb,
+                                       bool                convertShiftForces,
+                                       bool                convertEnergies,
+                                       int                 numForeignLambdas,
+                                       const DeviceStream& deviceStream);
 #endif
 
 } // namespace gmx

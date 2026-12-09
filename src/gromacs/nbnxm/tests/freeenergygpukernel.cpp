@@ -534,6 +534,7 @@ void gpuLaunchCpyback(NbnxmGpu* nb, struct OutputQuantities* output)
 #if GMX_GPU_FIXED_POINT_FORCES
     // The kernel accumulated the forces in fixed point: add them to the float forces
     launchNbnxmKernelFixedToFloatForces(nb, 0, c_numAtoms, deviceStream);
+    launchNbnxmKernelFixedToFloatSums(nb, true, true, 0, deviceStream);
 #endif
     // copy f back to ouput.f
     copyFromDeviceBuffer(

@@ -336,12 +336,26 @@ static inline void initAtomdataFirst(NBAtomDataGpu*              atomdata,
     allocateDeviceBuffer(&atomdata->eElec, 1, deviceContext);
     allocateDeviceBuffer(&atomdata->dvdlLJ, 1, deviceContext);
     allocateDeviceBuffer(&atomdata->dvdlElec, 1, deviceContext);
+#if GMX_GPU_FIXED_POINT_FORCES
+    allocateDeviceBuffer(&atomdata->fShiftFixed, 3 * c_numShiftVectors, deviceContext);
+    allocateDeviceBuffer(&atomdata->eLJFixed, 1, deviceContext);
+    allocateDeviceBuffer(&atomdata->eElecFixed, 1, deviceContext);
+    allocateDeviceBuffer(&atomdata->dvdlLJFixed, 1, deviceContext);
+    allocateDeviceBuffer(&atomdata->dvdlElecFixed, 1, deviceContext);
+#endif
 
     clearDeviceBufferAsync(&atomdata->fShift, 0, c_numShiftVectors, localStream);
     clearDeviceBufferAsync(&atomdata->eElec, 0, 1, localStream);
     clearDeviceBufferAsync(&atomdata->eLJ, 0, 1, localStream);
     clearDeviceBufferAsync(&atomdata->dvdlElec, 0, 1, localStream);
     clearDeviceBufferAsync(&atomdata->dvdlLJ, 0, 1, localStream);
+#if GMX_GPU_FIXED_POINT_FORCES
+    clearDeviceBufferAsync(&atomdata->fShiftFixed, 0, 3 * c_numShiftVectors, localStream);
+    clearDeviceBufferAsync(&atomdata->eLJFixed, 0, 1, localStream);
+    clearDeviceBufferAsync(&atomdata->eElecFixed, 0, 1, localStream);
+    clearDeviceBufferAsync(&atomdata->dvdlLJFixed, 0, 1, localStream);
+    clearDeviceBufferAsync(&atomdata->dvdlElecFixed, 0, 1, localStream);
+#endif
 
     if (nLambda.has_value())
     {
@@ -350,11 +364,23 @@ static inline void initAtomdataFirst(NBAtomDataGpu*              atomdata,
         allocateDeviceBuffer(&atomdata->eElecForeign, nLambdaValue + 1, deviceContext);
         allocateDeviceBuffer(&atomdata->dvdlLJForeign, nLambdaValue + 1, deviceContext);
         allocateDeviceBuffer(&atomdata->dvdlElecForeign, nLambdaValue + 1, deviceContext);
+#if GMX_GPU_FIXED_POINT_FORCES
+        allocateDeviceBuffer(&atomdata->eLJForeignFixed, nLambdaValue + 1, deviceContext);
+        allocateDeviceBuffer(&atomdata->eElecForeignFixed, nLambdaValue + 1, deviceContext);
+        allocateDeviceBuffer(&atomdata->dvdlLJForeignFixed, nLambdaValue + 1, deviceContext);
+        allocateDeviceBuffer(&atomdata->dvdlElecForeignFixed, nLambdaValue + 1, deviceContext);
+#endif
 
         clearDeviceBufferAsync(&atomdata->eElecForeign, 0, nLambdaValue + 1, localStream);
         clearDeviceBufferAsync(&atomdata->eLJForeign, 0, nLambdaValue + 1, localStream);
         clearDeviceBufferAsync(&atomdata->dvdlElecForeign, 0, nLambdaValue + 1, localStream);
         clearDeviceBufferAsync(&atomdata->dvdlLJForeign, 0, nLambdaValue + 1, localStream);
+#if GMX_GPU_FIXED_POINT_FORCES
+        clearDeviceBufferAsync(&atomdata->eElecForeignFixed, 0, nLambdaValue + 1, localStream);
+        clearDeviceBufferAsync(&atomdata->eLJForeignFixed, 0, nLambdaValue + 1, localStream);
+        clearDeviceBufferAsync(&atomdata->dvdlElecForeignFixed, 0, nLambdaValue + 1, localStream);
+        clearDeviceBufferAsync(&atomdata->dvdlLJForeignFixed, 0, nLambdaValue + 1, localStream);
+#endif
     }
 
     /* initialize to nullptr pointers to data that is not allocated here and will
@@ -1368,6 +1394,15 @@ void gpu_launch_cpyback(NbnxmGpu*                nb,
     /* only transfer energies in the local stream */
     if (iloc == InteractionLocality::Local)
     {
+#if GMX_GPU_FIXED_POINT_FORCES
+        /* Add the fixed-point sums into the float buffers before these are copied back.
+         * The non-local kernels also contribute; they have been waited for above. */
+        const int  numLambda      = nb->fephostdata->allLambdaCoul.size();
+        const bool computeForeign = numLambda > 0 && stepWork.computeDhdl
+                                    && (nb->nbparam->alphaCoul != 0 || nb->nbparam->alphaVdw != 0);
+        launchNbnxmKernelFixedToFloatSums(
+                nb, stepWork.computeVirial, stepWork.computeEnergy, computeForeign ? numLambda + 1 : 0, deviceStream);
+#endif
         /* DtoH fshift when virial is needed */
         if (stepWork.computeVirial)
         {
@@ -1780,6 +1815,13 @@ void gpu_free(NbnxmGpu* nb)
     freeDeviceBuffer(&(nb->atdat->dvdlLJ));
     freeDeviceBuffer(&(nb->atdat->dvdlElec));
     freeDeviceBuffer(&(nb->atdat->fShift));
+#if GMX_GPU_FIXED_POINT_FORCES
+    freeDeviceBuffer(&(nb->atdat->fShiftFixed));
+    freeDeviceBuffer(&(nb->atdat->eLJFixed));
+    freeDeviceBuffer(&(nb->atdat->eElecFixed));
+    freeDeviceBuffer(&(nb->atdat->dvdlLJFixed));
+    freeDeviceBuffer(&(nb->atdat->dvdlElecFixed));
+#endif
     freeDeviceBuffer(&(nb->atdat->shiftVec));
 
     if (nbparam->bFepGpuNonBonded)
@@ -1791,6 +1833,12 @@ void gpu_free(NbnxmGpu* nb)
             freeDeviceBuffer(&(nb->atdat->eElecForeign));
             freeDeviceBuffer(&(nb->atdat->dvdlLJForeign));
             freeDeviceBuffer(&(nb->atdat->dvdlElecForeign));
+#if GMX_GPU_FIXED_POINT_FORCES
+            freeDeviceBuffer(&(nb->atdat->eLJForeignFixed));
+            freeDeviceBuffer(&(nb->atdat->eElecForeignFixed));
+            freeDeviceBuffer(&(nb->atdat->dvdlLJForeignFixed));
+            freeDeviceBuffer(&(nb->atdat->dvdlElecForeignFixed));
+#endif
             freeDeviceBuffer(&(nb->nbparam->allLambdaCoul));
             freeDeviceBuffer(&(nb->nbparam->allLambdaVdw));
         }
