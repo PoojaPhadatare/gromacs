@@ -1344,10 +1344,6 @@ void gpu_launch_cpyback(NbnxmGpu*                nb,
 
     /* local/nonlocal offset and length used for xq and f */
     auto atomsRange = getGpuAtomRange(adat, atomLocality);
-#if GMX_GPU_FIXED_POINT_FORCES
-    // Add the fixed-point forces to the float forces before they are copied or reduced
-    launchNbnxmKernelFixedToFloatForces(nb, atomsRange.begin(), atomsRange.size(), deviceStream);
-#endif
 
     /* beginning of timed D2H section */
     if (bDoTime)
@@ -1362,6 +1358,12 @@ void gpu_launch_cpyback(NbnxmGpu*                nb,
         nb->nonlocal_done.enqueueWaitEvent(deviceStream);
         nb->bNonLocalStreamDoneMarked = false;
     }
+
+#if GMX_GPU_FIXED_POINT_FORCES
+    /* The non-local kernels also add to local atoms; they have been waited
+     * for above, so all kernels that write this atom range are done. */
+    launchNbnxmKernelFixedToFloatForces(nb, atomsRange.begin(), atomsRange.size(), deviceStream);
+#endif
 
     /* DtoH f */
     if (!stepWork.useGpuFBufferOps)
