@@ -254,6 +254,12 @@ GpuPairlistSorting::~GpuPairlistSorting()
             freeDeviceBuffer(&sciOffset);
             freeDeviceBuffer(&sciCount);
             freeDeviceBuffer(&sciSorted);
+#if GMX_GPU_FIXED_POINT_FORCES
+            freeDeviceBuffer(&sciSortKeysOut);
+            freeDeviceBuffer(&sciSortIndexIn);
+            freeDeviceBuffer(&sciSortIndexOut);
+            freeDeviceBuffer(&sciSortTemporary);
+#endif
         }
     }
     catch (gmx::InternalError& e)
@@ -831,6 +837,30 @@ void gpu_init_pairlist(NbnxmGpu* nb, const NbnxmPairlistGpu* h_plist, const Inte
                                &d_plist->sorting.nsciCounted,
                                &d_plist->sorting.sciCountedNalloc,
                                deviceContext);
+
+#if GMX_GPU_FIXED_POINT_FORCES
+        reallocateDeviceBuffer(&d_plist->sorting.sciSortKeysOut,
+                               h_plist->sci.size(),
+                               &d_plist->sorting.nsciSortKeys,
+                               &d_plist->sorting.sciSortKeysNalloc,
+                               deviceContext);
+        reallocateDeviceBuffer(&d_plist->sorting.sciSortIndexIn,
+                               h_plist->sci.size(),
+                               &d_plist->sorting.nsciSortIndexIn,
+                               &d_plist->sorting.sciSortIndexInNalloc,
+                               deviceContext);
+        reallocateDeviceBuffer(&d_plist->sorting.sciSortIndexOut,
+                               h_plist->sci.size(),
+                               &d_plist->sorting.nsciSortIndexOut,
+                               &d_plist->sorting.sciSortIndexOutNalloc,
+                               deviceContext);
+        size_t sciSortTemporarySize = getSciSortWorkingArraySize(d_plist, deviceStream);
+        reallocateDeviceBuffer(&d_plist->sorting.sciSortTemporary,
+                               sciSortTemporarySize,
+                               &d_plist->sorting.nsciSortTemporary,
+                               &d_plist->sorting.sciSortTemporaryNalloc,
+                               deviceContext);
+#endif
 
         if (d_plist->sorting.nscanTemporary == -1)
         {

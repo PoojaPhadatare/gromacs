@@ -479,6 +479,38 @@ static inline int calc_shmem_required_nonbonded(const int                       
  * itself, which causes a performance degredation of 1-10% for that initial call */
 static inline void gpuLaunchKernelSciSort(GpuPairlist* plist, const DeviceStream& deviceStream)
 {
+#if GMX_GPU_FIXED_POINT_FORCES
+    {
+        /* Deterministic sort: the atomic bucket sort places entries with equal counts in a
+         * run-dependent order, and the rolling prune kernel then prunes the entries of the sorted
+         * list in that order, so the pair list would differ between runs. A stable radix sort
+         * by bucket keeps equal entries in list order. */
+        KernelLaunchConfig config;
+        config.blockSize[0]     = c_sciSortingThreadsPerBlock;
+        config.blockSize[1]     = 1;
+        config.blockSize[2]     = 1;
+        config.gridSize[0]      = gmx::divideRoundUp(plist->numSci, c_sciSortingThreadsPerBlock);
+        config.sharedMemorySize = 0;
+
+        const auto initKernel = nbnxmKernelSciSortIndexInit;
+        const auto initArgs   = prepareGpuKernelArguments(
+                initKernel, config, &plist->sorting.sciSortIndexIn, &plist->numSci);
+        launchGpuKernel(initKernel, config, deviceStream, nullptr, "nbnxm_kernel_sci_sort_index_init", initArgs);
+
+        performSciSort(plist, deviceStream);
+
+        const auto gatherKernel = nbnxmKernelSciGather;
+        const auto gatherArgs   = prepareGpuKernelArguments(gatherKernel,
+                                                          config,
+                                                          &plist->sci,
+                                                          &plist->sorting.sciSortIndexOut,
+                                                          &plist->sorting.sciSorted,
+                                                          &plist->numSci);
+        launchGpuKernel(gatherKernel, config, deviceStream, nullptr, "nbnxm_kernel_sci_gather", gatherArgs);
+        return;
+    }
+#endif
+
     performExclusiveScan(plist->sorting.nscanTemporary, plist->sorting.scanTemporary, plist, deviceStream);
 
     KernelLaunchConfig configSortSci;

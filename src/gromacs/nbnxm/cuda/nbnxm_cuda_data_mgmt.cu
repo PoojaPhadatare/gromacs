@@ -38,6 +38,8 @@
  */
 #include "gmxpre.h"
 
+#include "config.h"
+
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
@@ -48,6 +50,7 @@
 #include "nbnxm_cuda_types.h"
 
 // TODO Remove this comment when the above order issue is resolved
+#include <cub/device/device_radix_sort.cuh>
 #include <cub/device/device_scan.cuh>
 
 #include "gromacs/gpu_utils/cudautils.cuh"
@@ -161,5 +164,48 @@ void performExclusiveScan(size_t              temporaryBufferSize,
 {
     std::ignore = cudaCubWrapper(temporaryBufferSize, temporaryBuffer, plist, deviceStream);
 }
+
+#if GMX_GPU_FIXED_POINT_FORCES
+namespace
+{
+
+//! Number of bits of the sort keys: the keys are bucket indices below c_sciHistogramSize
+constexpr int c_sciSortKeyBits = 13;
+static_assert(c_sciHistogramSize <= (1 << c_sciSortKeyBits),
+              "The sort key must fit in the number of bits that are sorted");
+
+size_t sciSortCubWrapper(size_t              temporaryBufferSize,
+                         char*               temporaryBuffer,
+                         GpuPairlist*        plist,
+                         const DeviceStream& deviceStream)
+{
+    size_t size = temporaryBufferSize;
+    // Radix sort is stable: entries with equal keys keep their input order
+    cub::DeviceRadixSort::SortPairs(temporaryBuffer,
+                                    size,
+                                    plist->sorting.sciCount,
+                                    plist->sorting.sciSortKeysOut,
+                                    plist->sorting.sciSortIndexIn,
+                                    plist->sorting.sciSortIndexOut,
+                                    plist->numSci,
+                                    0,
+                                    c_sciSortKeyBits,
+                                    deviceStream.stream());
+    return size;
+}
+
+} // namespace
+
+size_t getSciSortWorkingArraySize(GpuPairlist* plist, const DeviceStream& deviceStream)
+{
+    return sciSortCubWrapper(0, nullptr, plist, deviceStream);
+}
+
+void performSciSort(GpuPairlist* plist, const DeviceStream& deviceStream)
+{
+    std::ignore = sciSortCubWrapper(
+            plist->sorting.nsciSortTemporary, plist->sorting.sciSortTemporary, plist, deviceStream);
+}
+#endif
 
 } // namespace gmx

@@ -43,6 +43,8 @@
 #ifndef GMX_NBNXM_GPU_DATA_MGMT_H
 #define GMX_NBNXM_GPU_DATA_MGMT_H
 
+#include "config.h"
+
 #include <memory>
 #include <optional>
 
@@ -175,6 +177,18 @@ void performExclusiveScan(size_t       CUDA_HIP_FUNC_ARGUMENT(temporaryBufferSiz
                           char*        CUDA_HIP_FUNC_ARGUMENT(temporaryBuffer),
                           GpuPairlist* CUDA_HIP_FUNC_ARGUMENT(plist),
                           const DeviceStream& CUDA_HIP_FUNC_ARGUMENT(deviceStream)) CUDA_HIP_FUNC_TERM;
+
+#if GMX_GPU_FIXED_POINT_FORCES
+/*! \brief Calculates the working memory in bytes of the deterministic sci sort (CUDA only). */
+size_t getSciSortWorkingArraySize(GpuPairlist* plist, const DeviceStream& deviceStream);
+
+/*! \brief Stable sort of the sci indices by their bucket in sciCount (CUDA only).
+ *
+ * Unlike the atomic bucket sort, entries with the same bucket keep their order in the list,
+ * so the result does not depend on the order in which GPU threads run.
+ */
+void performSciSort(GpuPairlist* plist, const DeviceStream& deviceStream);
+#endif
 
 } // namespace gmx
 

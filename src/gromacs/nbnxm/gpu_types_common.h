@@ -449,6 +449,36 @@ public:
 
     //! list of sorted i-cluster ("super-clusters")
     DeviceBuffer<nbnxm_sci_t> sciSorted = nullptr;
+
+#if GMX_GPU_FIXED_POINT_FORCES
+    //! number of sci in the sort buffers sciSortKeysOut
+    int nsciSortKeys = -1;
+    //! allocation size of sciSortKeysOut
+    int sciSortKeysNalloc = -1;
+    //! Sorted keys (output of the sort, not used afterwards)
+    DeviceBuffer<int> sciSortKeysOut = nullptr;
+
+    //! number of sci in sciSortIndexIn
+    int nsciSortIndexIn = -1;
+    //! allocation size of sciSortIndexIn
+    int sciSortIndexInNalloc = -1;
+    //! Indices of the unsorted sci in list order (input values 0, 1, 2, ...)
+    DeviceBuffer<int> sciSortIndexIn = nullptr;
+
+    //! number of sci in sciSortIndexOut
+    int nsciSortIndexOut = -1;
+    //! allocation size of sciSortIndexOut
+    int sciSortIndexOutNalloc = -1;
+    //! Indices of the unsorted sci in sorted order (output values)
+    DeviceBuffer<int> sciSortIndexOut = nullptr;
+
+    //! size of sciSortTemporary in bytes
+    int nsciSortTemporary = -1;
+    //! allocation size of sciSortTemporary
+    int sciSortTemporaryNalloc = -1;
+    //! Temporary storage of the sort algorithm
+    DeviceBuffer<char> sciSortTemporary = nullptr;
+#endif
 };
 
 /*! \internal

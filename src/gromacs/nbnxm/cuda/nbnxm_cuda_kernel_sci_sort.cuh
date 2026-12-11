@@ -89,6 +89,28 @@ __launch_bounds__(c_sciSortingThreadsPerBlock) static __global__
     }
 }
 
+#if GMX_GPU_FIXED_POINT_FORCES
+//! Fills the indices 0, 1, 2, ... of the entries of the unsorted sci list
+static __global__ void nbnxmKernelSciSortIndexInit(int* gm_index, int numSci)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < numSci)
+    {
+        gm_index[i] = i;
+    }
+}
+
+//! Reorders the sci list following the sorted indices
+static __global__ void nbnxmKernelSciGather(nbnxm_sci_t* gm_sci, int* gm_sortedIndex, nbnxm_sci_t* gm_sciSorted, int numSci)
+{
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < numSci)
+    {
+        gm_sciSorted[i] = gm_sci[gm_sortedIndex[i]];
+    }
+}
+#endif
+
 } // namespace gmx
 
 #endif /* NBNXM_CUDA_KERNEL_SCI_SORT_CUH */
